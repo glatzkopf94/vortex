@@ -1,5 +1,5 @@
-# Vortex 1.8 Beta / 0.3.0-dev40
+# Vortex 1.8 Beta / 0.3.0-dev41
 
-- Der UID-Empfänger begrenzt den UDP-Puffer bei Paketlücken und die Größe der Empfangsquittungen. Bei zu großem Rückstand baut er die Verbindung neu auf.
-- Bleiben Videopakete 30 Sekunden lang aus, beendet Neolink den Medienkanal und signalisiert dies an RTSP. Nach wiederholtem Ausfall kann Vortex den betroffenen Kamera-Empfangsprozess mit fünf Minuten Sperrzeit neu starten.
-- Der Fix entspricht dem lokalen Test60r2. Die Werkstatt-Kamera RLC-810WA lief seit der Installation im beobachteten Zeitraum stabil.
+- Die DVR-Bereinigung erkennt absolute Segmentpfade unter dem Datenverzeichnis. Damit können abgelaufene TS- und MP4-Segmente wieder entfernt werden. Aktuelle Playlist-Verweise einschließlich MP4-Initialisierungssegmenten bleiben geschützt. Die Aufbewahrungsdauer richtet sich nach der eingestellten DVR-Zeitspanne.
+- Der Dienst heißt jetzt Vortex Manager. Startskript, Image und Protokollausgabe verwenden den neuen Namen.
+- Im Praxistest mit Test61 wurden alte Segmente bereinigt. Auf beiden geprüften Kanälen waren weiterhin die gesamten vier Stunden DVR abspielbar.

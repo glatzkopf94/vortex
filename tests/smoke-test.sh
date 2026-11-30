@@ -18,14 +18,14 @@ docker exec "$container" ffmpeg -hide_banner -filters 2>/dev/null | grep -Eq '[[
 docker exec "$container" ffmpeg -hide_banner -filters 2>/dev/null | grep -Eq '[[:space:]]movie[[:space:]]'
 docker exec "$container" python3 --version >/dev/null
 docker exec "$container" python3 -c 'import json, urllib.request' >/dev/null
-docker exec "$container" test -x /core/bin/livechasing-manager.py
+docker exec "$container" test -x /core/bin/vortex-manager.py
 docker exec "$container" test -x /core/bin/migrate-timestamp-repair.py
 docker exec "$container" test -x /core/bin/migrate-player-1.4.py
 docker exec "$container" test -x /core/bin/migrate-dvr-retention.py
 docker exec "$container" ffmpeg -hide_banner -h muxer=hls 2>&1 | grep -q hls_max_window_duration
 docker exec "$container" sh -c 'grep -Fq "lc-dvr-markers" /core/ui/_player/videojs/player.html'
 docker exec "$container" sh -c "ps auxww | grep '[l]ivechasing-manager.py'" >/dev/null
-docker exec "$container" sh -c 'grep -Fq "def purge_dvr_content" /core/bin/livechasing-manager.py'
+docker exec "$container" sh -c 'grep -Fq "def purge_dvr_content" /core/bin/vortex-manager.py'
 docker exec "$container" python3 -c 'from urllib.request import urlopen; import json; s=json.load(urlopen("http://127.0.0.1:8099/admin/status", timeout=10)); assert "projects" in s'
 # Exercise the production time-lapse renderer and patched FFmpeg in private temp data.
 docker exec -i "$container" python3 - <<'PYTL'

@@ -9,7 +9,7 @@ from unittest import mock
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("livechasing_manager", ROOT / "bundle" / "livechasing-manager.py")
+SPEC = importlib.util.spec_from_file_location("vortex_manager", ROOT / "bundle" / "vortex-manager.py")
 MANAGER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MANAGER)
 

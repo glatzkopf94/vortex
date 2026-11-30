@@ -47,7 +47,7 @@ if not page.exists() or hashlib.sha256(old).hexdigest() == "0f64c13a024089d7e3a4
 PYLANDING
 
 /core/bin/overlay-updater.sh &
-/core/bin/livechasing-manager.py &
+/core/bin/vortex-manager.py &
 
 if [ "${NKL_TIMELAPSE_ENABLE:-false}" = "true" ]; then
     nice -n 10 python3 /core/bin/timelapse/httpd.py &

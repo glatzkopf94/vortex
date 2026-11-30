@@ -30,7 +30,7 @@ TOKEN = re.compile(
 
 
 def log(message: str) -> None:
-    print(f"Livechasing manager: {message}", flush=True)
+    print(f"Vortex Manager: {message}", flush=True)
 
 
 def read_database() -> dict[str, Any]:
@@ -375,17 +375,28 @@ def referenced_dvr_segments(channel_id: str, expired_before: float | None = None
                 match = re.search(r'URI="([^"\n]+)"', line)
                 if not match:
                     return None
-                uri = urlsplit(match.group(1)).path.lstrip("/")
-                if ".." in Path(uri).parts:
-                    return None
-                references.add(DATA_DIR / uri)
+                line = match.group(1)
+                init_segment = True
+            elif line and not line.startswith("#"):
+                init_segment = False
+            else:
                 continue
-            if not line or line.startswith("#"):
-                continue
-            uri = urlsplit(line).path.lstrip("/")
-            if not uri.startswith(channel_id + "/") or ".." in Path(uri).parts:
+            try:
+                parsed = urlsplit(line)
+            except ValueError:
                 return None
-            references.add(DATA_DIR / uri)
+            path = Path(parsed.path)
+            if not parsed.path or parsed.scheme or parsed.netloc or ".." in path.parts or "%" in parsed.path:
+                return None
+            if path.is_absolute() and path.is_relative_to(DATA_DIR):
+                relative = path.relative_to(DATA_DIR)
+            else:
+                relative = Path(parsed.path.lstrip("/"))
+            if relative.parts[:1] != (channel_id,):
+                # Some init files reside beside the playlist in the data root.
+                if not init_segment or len(relative.parts) != 1:
+                    return None
+            references.add(DATA_DIR / relative)
     return references if media_playlists or expired_before is not None else None
 
 

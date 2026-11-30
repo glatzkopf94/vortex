@@ -22,7 +22,7 @@ def load(name, path):
 
 
 MIGRATE = load("dvr_migration", ROOT / "scripts/migrate-dvr-retention.py")
-MANAGER = load("dvr_manager", ROOT / "bundle/livechasing-manager.py")
+MANAGER = load("dvr_manager", ROOT / "bundle/vortex-manager.py")
 IDS = ["8672be5b-5a35-4a56-a970-877d7d728983", "2579719c-8d8b-4f59-a936-3048b181710b"]
 
 

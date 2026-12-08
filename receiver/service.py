@@ -369,6 +369,9 @@ if __name__ == '__main__':
         for camera in cameras.values():
             start(camera)
     SOCKET.parent.mkdir(parents=True, exist_ok=True)
+    from motion_bridge import serve
+    threading.Thread(target=serve,daemon=True).start()
     SOCKET.unlink(missing_ok=True)
     with socketserver.UnixStreamServer(str(SOCKET), Handler) as server:
         server.serve_forever()
+

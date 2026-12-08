@@ -1,0 +1,122 @@
+--- a/src/rtsp/factory.rs
++++ b/src/rtsp/factory.rs
+@@ -2,7 +2,7 @@
+ use std::time::{Duration, Instant};
+ #[path = "video_clock.rs"]
+ mod video_clock;
+-use self::video_clock::VideoClock;
++use self::video_clock::{AudioClock, VideoClock};
+ 
+ use anyhow::{anyhow, Context, Result};
+ use gstreamer::{prelude::*, Bin, Caps, Element, ElementFactory, FlowError, GhostPad};
+@@ -257,7 +257,7 @@
+                         // Run blocking code on a seperate thread
+                         // This is not an async thread
+                         std::thread::spawn(move || {
+-                            let mut aud_ts = 0u64;
++                            let mut audio_clock = AudioClock::default();
+                             let mut video_clock = VideoClock::default();
+                             let started = Instant::now();
+ 
+@@ -269,7 +269,7 @@
+                                     &aud_src,
+                                     &mut video_clock,
+                                     &started,
+-                                    &mut aud_ts,
++                                    &mut audio_clock,
+                                     &stream_config,
+                                 )?;
+                             }
+@@ -282,7 +282,7 @@
+                                     &aud_src,
+                                     &mut video_clock,
+                                     &started,
+-                                    &mut aud_ts,
++                                    &mut audio_clock,
+                                     &stream_config,
+                                 );
+                                 if let Err(r) = &r {
+@@ -323,43 +323,43 @@
+     aud_src: &Option<AppSrc>,
+     video_clock: &mut VideoClock,
+     started: &Instant,
+-    aud_ts: &mut u64,
++    audio_clock: &mut AudioClock,
+     stream_config: &StreamConfig,
+ ) -> AnyResult<()> {
+     // Update TS
+     match data {
+         BcMedia::Aac(aac) => {
+             let duration = aac.duration().expect("Could not calculate AAC duration");
++            let (aud_ts, discontinuity) = audio_clock.packet(duration, video_clock);
+             if let Some(aud_src) = aud_src.as_ref() {
+-                log::debug!("Sending AAC: {:?}", Duration::from_micros(*aud_ts));
++                log::debug!("Sending AAC: {:?}", Duration::from_micros(aud_ts));
+                 send_to_appsrc(
+                     aud_src,
+                     aac.data,
+-                    Duration::from_micros(*aud_ts),
++                    Duration::from_micros(aud_ts), discontinuity,
+                 )?;
+             }
+-            *aud_ts += u64::from(duration);
+         }
+         BcMedia::Adpcm(adpcm) => {
+             let duration = adpcm
+                 .duration()
+                 .expect("Could not calculate ADPCM duration");
++            let (aud_ts, discontinuity) = audio_clock.packet(duration, video_clock);
+             if let Some(aud_src) = aud_src.as_ref() {
+-                log::trace!("Sending ADPCM: {:?}", Duration::from_micros(*aud_ts));
++                log::trace!("Sending ADPCM: {:?}", Duration::from_micros(aud_ts));
+                 send_to_appsrc(
+                     aud_src,
+                     adpcm.data,
+-                    Duration::from_micros(*aud_ts),
++                    Duration::from_micros(aud_ts), discontinuity,
+                 )?;
+             }
+-            *aud_ts += u64::from(duration);
+         }
+         BcMedia::Iframe(BcMediaIframe { data, microseconds, .. })
+         | BcMedia::Pframe(BcMediaPframe { data, microseconds, .. }) => {
+             let vid_ts = video_clock.timestamp(microseconds, started.elapsed().as_micros() as u64, stream_config.fps);
+             if let Some(vid_src) = vid_src.as_ref() {
+                 log::trace!("Sending VID: {:?}", Duration::from_micros(vid_ts));
+-                send_to_appsrc(vid_src, data, Duration::from_micros(vid_ts))?;
++                send_to_appsrc(vid_src, data, Duration::from_micros(vid_ts), false)?;
+             }
+         }
+         _ => {}
+@@ -371,6 +371,7 @@
+     appsrc: &AppSrc,
+     data: Vec<u8>,
+     mut ts: Duration,
++    discontinuity: bool,
+ ) -> AnyResult<()> {
+     check_live(appsrc)?; // Stop if appsrc is dropped
+ 
+@@ -397,6 +398,7 @@
+     let mut buf = gstreamer::Buffer::from_mut_slice(data);
+     let timestamp = ClockTime::from_useconds(ts.as_micros() as u64);
+     let writable = buf.get_mut().expect("new buffer is exclusively owned");
++    if discontinuity { writable.set_flags(gstreamer::BufferFlags::DISCONT); }
+     writable.set_dts(timestamp);
+     writable.set_pts(timestamp);
+ 
+@@ -667,6 +669,7 @@
+         .map_err(|_| anyhow!("Media source's element should be a bin"))?;
+ 
+     let payload = make_element("rtpL16pay", "pay1")?;
++    payload.set_property("perfect-rtptime", false);
+     bin.add_many([&payload])?;
+     Element::link_many([&linked.output, &payload])?;
+     Ok(linked.appsrc)
+@@ -743,6 +746,7 @@
+         .map_err(|_| anyhow!("Media source's element should be a bin"))?;
+ 
+     let payload = make_element("rtpL16pay", "pay1")?;
++    payload.set_property("perfect-rtptime", false);
+     bin.add_many([&payload])?;
+     Element::link_many([&linked.output, &payload])?;
+     Ok(linked.appsrc)

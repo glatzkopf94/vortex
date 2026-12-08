@@ -1,0 +1,117 @@
+--- a/src/rtsp/factory.rs
++++ b/src/rtsp/factory.rs
+@@ -1,5 +1,8 @@
+ use gstreamer::ClockTime;
+-use std::time::Duration;
++use std::time::{Duration, Instant};
++#[path = "video_clock.rs"]
++mod video_clock;
++use self::video_clock::VideoClock;
+ 
+ use anyhow::{anyhow, Context, Result};
+ use gstreamer::{prelude::*, Bin, Caps, Element, ElementFactory, FlowError, GhostPad};
+@@ -255,7 +258,8 @@
+                         // This is not an async thread
+                         std::thread::spawn(move || {
+                             let mut aud_ts = 0u64;
+-                            let mut vid_ts = 0u64;
++                            let mut video_clock = VideoClock::default();
++                            let started = Instant::now();
+ 
+                             log::trace!("{name}::{stream}: Sending buffered frames");
+                             for buffered in buffer.drain(..) {
+@@ -263,7 +267,8 @@
+                                     buffered,
+                                     &vid_src,
+                                     &aud_src,
+-                                    &mut vid_ts,
++                                    &mut video_clock,
++                                    &started,
+                                     &mut aud_ts,
+                                     &stream_config,
+                                 )?;
+@@ -275,7 +280,8 @@
+                                     data,
+                                     &vid_src,
+                                     &aud_src,
+-                                    &mut vid_ts,
++                                    &mut video_clock,
++                                    &started,
+                                     &mut aud_ts,
+                                     &stream_config,
+                                 );
+@@ -315,7 +321,8 @@
+     data: BcMedia,
+     vid_src: &Option<AppSrc>,
+     aud_src: &Option<AppSrc>,
+-    vid_ts: &mut u64,
++    video_clock: &mut VideoClock,
++    started: &Instant,
+     aud_ts: &mut u64,
+     stream_config: &StreamConfig,
+ ) -> AnyResult<()> {
+@@ -347,14 +354,13 @@
+             }
+             *aud_ts += u64::from(duration);
+         }
+-        BcMedia::Iframe(BcMediaIframe { data, .. })
+-        | BcMedia::Pframe(BcMediaPframe { data, .. }) => {
++        BcMedia::Iframe(BcMediaIframe { data, microseconds, .. })
++        | BcMedia::Pframe(BcMediaPframe { data, microseconds, .. }) => {
++            let vid_ts = video_clock.timestamp(microseconds, started.elapsed().as_micros() as u64, stream_config.fps);
+             if let Some(vid_src) = vid_src.as_ref() {
+-                log::trace!("Sending VID: {:?}", Duration::from_micros(*vid_ts));
+-                send_to_appsrc(vid_src, data, Duration::from_micros(*vid_ts))?;
++                log::trace!("Sending VID: {:?}", Duration::from_micros(vid_ts));
++                send_to_appsrc(vid_src, data, Duration::from_micros(vid_ts))?;
+             }
+-            const MICROSECONDS: u32 = 1000000;
+-            *vid_ts += u64::from(MICROSECONDS / stream_config.fps);
+         }
+         _ => {}
+     }
+@@ -495,7 +501,7 @@
+ 
+     source.set_is_live(false);
+     source.set_block(false);
+-    source.set_min_latency(1000 / (stream_config.fps as i64));
++    source.set_min_latency(1000 / i64::from(stream_config.fps.max(1)));
+     source.set_property("emit-signals", false);
+     source.set_max_bytes(buffer_size as u64);
+     source.set_do_timestamp(false);
+@@ -546,7 +552,7 @@
+         .map_err(|_| anyhow!("Cannot cast to appsrc."))?;
+     source.set_is_live(false);
+     source.set_block(false);
+-    source.set_min_latency(1000 / (stream_config.fps as i64));
++    source.set_min_latency(1000 / i64::from(stream_config.fps.max(1)));
+     source.set_property("emit-signals", false);
+     source.set_max_bytes(buffer_size as u64);
+     source.set_do_timestamp(false);
+@@ -599,7 +605,7 @@
+ 
+     source.set_is_live(false);
+     source.set_block(false);
+-    source.set_min_latency(1000 / (stream_config.fps as i64));
++    source.set_min_latency(1000 / i64::from(stream_config.fps.max(1)));
+     source.set_property("emit-signals", false);
+     source.set_max_bytes(buffer_size as u64);
+     source.set_do_timestamp(false);
+@@ -685,7 +691,7 @@
+         .map_err(|_| anyhow!("Cannot cast to appsrc."))?;
+     source.set_is_live(false);
+     source.set_block(false);
+-    source.set_min_latency(1000 / (stream_config.fps as i64));
++    source.set_min_latency(1000 / i64::from(stream_config.fps.max(1)));
+     source.set_property("emit-signals", false);
+     source.set_max_bytes(buffer_size as u64);
+     source.set_do_timestamp(false);
+@@ -757,7 +763,7 @@
+ 
+     source.set_is_live(false);
+     source.set_block(false);
+-    source.set_min_latency(1000 / (stream_config.fps as i64));
++    source.set_min_latency(1000 / i64::from(stream_config.fps.max(1)));
+     source.set_property("emit-signals", false);
+     source.set_max_bytes(buffer_size as u64);
+     source.set_do_timestamp(false);

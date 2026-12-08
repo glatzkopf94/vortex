@@ -128,6 +128,8 @@ def synchronize_player_configs(data, database_path):
         before = json.dumps(config, sort_keys=True)
         preview = obj(control.get("preview")).get("enable") and not enabled
         config["source"] = ("memfs/" if storage == "memfs" or preview else "") + channel + ("_h264" if preview else "") + ".m3u8"
+        inputs = process.get("config", process).get("input", [])
+        config["uidDvr"] = bool(enabled and inputs and re.match(r"rtsp://reolink:\d+/", inputs[0].get("address", "")))
         config["channelid"] = channel
         config["dvr"] = {
             "enabled": enabled,
@@ -151,7 +153,8 @@ def migrate(data, ui):
         if not script or "var player = videojs('player', config)" not in script.group():
             continue
         updated = page[:script.start()] + template_script.group() + page[script.end():]
-        updated = ASSET_LINK.sub(lambda match: match.group(0).split("=", 1)[0] + '="' + match.group(1) + '?nkl=1.7-beta-dev37"', updated)
+        updated = re.sub(r'player/videojs/dist/video\.uid(?:68|69)-[a-f0-9]+\.min\.js', 'player/videojs/dist/video.min.js', updated)
+        updated = ASSET_LINK.sub(lambda match: match.group(0).split("=", 1)[0] + '="' + match.group(1) + '?nkl=1.9-beta-dev42"', updated)
         if 'http-equiv="Cache-Control"' not in updated:
             updated = updated.replace("<head>", '<head>\n<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />', 1)
         if updated != page:
@@ -178,3 +181,4 @@ if __name__ == "__main__":
     if count:
         print(f"NKL: {count} fehlende Playerseiten wiederhergestellt.")
     migrate(Path(os.environ.get("CORE_STORAGE_DISK_DIR", "/core/data")), Path(os.environ.get("CORE_ROUTER_UI_PATH", "/core/ui")))
+

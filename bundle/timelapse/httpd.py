@@ -27,13 +27,25 @@ def make_handler(service):
                 size=int(self.headers.get('Content-Length','0'))
                 if not 0<size<=16384: return self.reply(413,{'message':'Request too large'})
                 request=json.loads(self.rfile.read(size))
-                with service.lock: result=service.action(request)
+                action=request.get('action')
+                if action in ('motion_get','motion_save','motion_probe','motion_probe_status'):
+                    cid=request.get('channel','')
+                    if not UUID.fullmatch(cid) or cid not in {c['id'] for c in service.known_channels()}:
+                        raise ValueError('Unbekannter Kanal')
+                    if action=='motion_get':result=service.motion.settings(cid)
+                    elif action=='motion_save':result=service.motion.configure(cid,request)
+                    elif action=='motion_probe':result=service.motion.probe(cid,request)
+                    else:result=service.motion.probe_status(cid,request)
+                else:
+                    with service.lock: result=service.action(request)
                 self.reply(200,result)
             except (ValueError,KeyError,TypeError) as e: self.reply(400,{'message':str(e)})
         def do_HEAD(self): self.do_GET()
         def do_GET(self):
             path=urlsplit(self.path).path
             try:
+                motion=re.fullmatch(r'/public/channel/([^/]+)/motion',path)
+                if motion and UUID.fullmatch(motion[1]): return self.reply(200,service.motion.public(motion[1]))
                 if path=='/admin/status': return self.reply(200,service.status())
                 if path=='/public/player.js': return self.reply(200,(Path(__file__).parent/'player.js').read_bytes(),'application/javascript')
                 if path=='/public/player.css': return self.reply(200,(Path(__file__).parent/'player.css').read_bytes(),'text/css')
@@ -107,6 +119,8 @@ def main():
     lock=(root/'service.lock').open('w')
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     service=Service(root)
+    from backend import Motion
+    service.motion=Motion(root)
     stopping=threading.Event()
     def stop(*_): stopping.set()
     signal.signal(signal.SIGTERM,stop); signal.signal(signal.SIGINT,stop)
@@ -120,3 +134,4 @@ def main():
     finally: server.shutdown(); service.close()
 
 if __name__=='__main__': main()
+

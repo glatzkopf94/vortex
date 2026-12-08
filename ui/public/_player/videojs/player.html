@@ -205,7 +205,7 @@
 				</div>
 			</div>
 		</div>
-		<script src="player/videojs/dist/video.min.js?nkl=1.7-beta-dev37"></script>
+		<script src="player/videojs/dist/video.min.js?nkl=1.9-beta-dev42"></script>
 		<script src="player/videojs/dist/videojs-overlay.min.js?nkl=1.4-beta-dev21"></script>
 		{{#if airplay}}
 		<script src="player/videojs/dist/videojs-airplay.min.js?nkl=1.4-beta-dev21"></script>
@@ -1059,7 +1059,76 @@
 						'.vjs-progress-holder',
 					);
 					if (progressHolder) {
-						var markers = document.createElement('div');
+						// Test62: this scope belongs exclusively to the live DVR progress bar.
+const motionBar = player.controlBar.el();
+const motionToggle = document.createElement('button');
+motionToggle.type = 'button';
+motionToggle.className = 'vjs-control';
+motionToggle.style.cssText = 'width:3.3em;padding:0 2px';
+motionToggle.innerHTML = '<span style="display:inline-flex;align-items:center;justify-content:center;height:calc(100% - 20px);min-height:18px;width:100%;border:1px solid rgba(255,255,255,.55);border-radius:4px;background:rgba(0,0,0,.42)"><svg width="23" height="19" viewBox="0 0 32 26" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="23" cy="4" r="2.5"/><path d="m9 10 5-5 5 1 4 6 6 0 M18 7l-6 8 7 3-3 6 M12 14l-4 6H2 M2 10h5 M1 13h4"/></svg></span>';
+const motionKey='vortex-motion-'+playerConfig.channelid;
+let motionVisible=true, motionRows=[], motionDisposed=false;
+try {motionVisible=localStorage.getItem(motionKey)!=='off';} catch {}
+function setMotionLabel(){
+    motionToggle.setAttribute('aria-pressed',String(motionVisible));
+    motionToggle.setAttribute('aria-label','Bewegungsmarkierungen anzeigen');
+    motionToggle.title=motionVisible?'Bewegungsmarkierungen ausblenden':'Bewegungsmarkierungen einblenden';
+    motionToggle.style.color=motionVisible?'#3399ff':'#fff';
+}
+setMotionLabel();
+motionToggle.onclick=function(){
+    motionVisible=!motionVisible;
+    try {localStorage.setItem(motionKey,motionVisible?'on':'off');} catch {}
+    setMotionLabel();renderDVRClock();
+};
+function appendMotion(ticks,part,range){
+    if(!motionVisible)return;
+    const endUtc=epochAt(part,part.end)/1000,startUtc=part.utc/1000;
+    // The backend orders events by start and caps each interval at two minutes.
+    let lo=0,hi=motionRows.length;
+    while(lo<hi){
+        const mid=Math.floor((lo+hi)/2);
+        if(motionRows[mid][0]<startUtc-120)lo=mid+1;else hi=mid;
+    }
+    for(let i=lo;i<motionRows.length;i++){
+        const [start,end]=motionRows[i];
+        if(start>=endUtc)break;
+        const from=Math.max(start,startUtc),to=Math.min(end,endUtc);
+        if(to<=from)continue;
+        const target=mediaAt(part,from*1000);
+        const mark=document.createElement('span');
+        mark.className='lc-dvr-tick';
+        const span=range.end-range.start;
+        mark.style.cssText='transform:none;min-width:2px;box-shadow:none;background:rgba(0,115,255,.9);pointer-events:auto;cursor:pointer;left:'+((target-range.start)*100/span)+'%;width:'+((to-from)*100/span)+'%';
+        mark.title='Bewegung '+new Date(start*1000).toLocaleTimeString()+' – '+new Date(end*1000).toLocaleTimeString();
+        for(const name of ['pointerdown','mousedown','touchstart','touchend']){
+            mark.addEventListener(name,e=>e.stopPropagation());
+        }
+        mark.onclick=e=>{e.stopPropagation();player.currentTime(target);};
+        ticks.appendChild(mark);
+    }
+}
+const motionAbort=new AbortController();
+let motionTimer;
+async function loadMotion(){
+    try {
+        const response=await fetch('timelapse/channel/'+encodeURIComponent(playerConfig.channelid)+'/motion',{cache:'no-store',signal:motionAbort.signal});
+        if(!response.ok) throw Error();
+        const data=await response.json();
+        if(motionDisposed)return;
+        motionRows=data.intervals;
+        if(data.enabled){
+            const next=motionBar.querySelector('.nkl-timelapse-button,.vjs-fullscreen-control');
+            motionBar.insertBefore(motionToggle,next);
+        } else motionToggle.remove();
+        renderDVRClock();
+    } catch {motionRows=[];motionToggle.remove();if(!motionDisposed)renderDVRClock();}
+    finally {if(!motionDisposed)motionTimer=setTimeout(loadMotion,15000);}
+}
+motionTimer=setTimeout(loadMotion,0);
+player.on('dispose',()=>{motionDisposed=true;motionAbort.abort();clearTimeout(motionTimer);});
+
+var markers = document.createElement('div');
 						markers.className = 'lc-dvr-markers';
 						markers.setAttribute('aria-hidden', 'true');
 						var clockTooltip = document.createElement('div');
@@ -1073,121 +1142,147 @@
 							minute: '2-digit',
 							hourCycle: 'h23',
 						});
-						var clockAtEnd = null;
-						var lastClockRefresh = 0;
-						var draggingDVR = false;
-						var formatClock = function (milliseconds) {
-							return dvrClock.format(new Date(milliseconds));
-						};
-						var seekWindow = function () {
-							var ranges = player.seekable();
-							if (!ranges || !ranges.length) return null;
-							var start = ranges.start(0);
-							var end = ranges.end(ranges.length - 1);
-							return Number.isFinite(start) && Number.isFinite(end) &&
-								end > start ? { start: start, end: end } : null;
-						};
-						var renderDVRClock = function () {
-							var range = seekWindow();
-							if (!range || !Number.isFinite(clockAtEnd)) return;
-							var first = clockAtEnd - (range.end - range.start) * 1000;
-							var span = (range.end - range.start) * 1000;
-							var halfHour = 30 * 60 * 1000;
-							var ticks = document.createDocumentFragment();
-							var holderWidth = progressHolder.clientWidth;
-							var labelEvery = Math.max(1, Math.ceil(65 * span / (halfHour * Math.max(1, holderWidth))));
-							var index = 0;
-							for (var time = Math.ceil(first / halfHour) * halfHour;
-								time <= clockAtEnd && index < 400; time += halfHour, index++) {
-								var tick = document.createElement('span');
-								tick.className = 'lc-dvr-tick';
-								tick.style.left = ((time - first) / span * 100) + '%';
-								if (index % labelEvery === 0 && time - first > 22000 && clockAtEnd - time > 22000) {
-									var label = document.createElement('span');
-									label.className = 'lc-dvr-tick-label';
-									label.textContent = formatClock(time);
-									tick.appendChild(label);
-								}
-								ticks.appendChild(tick);
-							}
-							markers.replaceChildren(ticks);
-						};
-						var setClockFromSegments = function (segments, range) {
-							if (!segments || !segments.length) return false;
-							for (var i = segments.length - 1; i >= 0; i--) {
-								var segment = segments[i];
-								var date = segment.dateTimeObject || segment.dateTimeString;
-								var wallTime = date instanceof Date ? date.getTime() : Date.parse(date);
-								if (!Number.isFinite(wallTime)) continue;
-								if (Number.isFinite(segment.start)) {
-									clockAtEnd = wallTime + (range.end - segment.start) * 1000;
-								} else if (i === segments.length - 1) {
-									clockAtEnd = wallTime + Number(segment.duration || 0) * 1000;
-								} else {
-									var remaining = 0;
-									for (var j = i; j < segments.length; j++) remaining += Number(segments[j].duration || 0);
-									clockAtEnd = wallTime + remaining * 1000;
-								}
-								return true;
-							}
-							return false;
-						};
-						var fetchPlaylistClock = function (url, depth) {
-							if (depth > 1) return Promise.resolve(false);
-							return fetch(url, { cache: 'no-store' }).then(function (response) {
-								if (!response.ok) throw new Error('HLS playlist unavailable');
-								return response.text();
-							}).then(function (body) {
-								var lines = body.split(/\r?\n/);
-								var lastDate = null;
-								var elapsed = 0;
-								for (var i = 0; i < lines.length; i++) {
-									if (lines[i].indexOf('#EXT-X-PROGRAM-DATE-TIME:') === 0) {
-										lastDate = Date.parse(lines[i].slice(25));
-										elapsed = 0;
-									} else if (lines[i].indexOf('#EXTINF:') === 0 && Number.isFinite(lastDate)) {
-										elapsed += parseFloat(lines[i].slice(8)) * 1000;
-								}
-								}
-								if (Number.isFinite(lastDate)) {
-									clockAtEnd = lastDate + elapsed;
-									return true;
-								}
-								var variant = lines.find(function (line) {
-									return line && line.charAt(0) !== '#';
-								});
-								return variant ? fetchPlaylistClock(new URL(variant, url).toString(), depth + 1) : false;
-							}).catch(function () { return false; });
-						};
-						var updateDVRClock = function () {
-							var range = seekWindow();
-							if (!range) return;
-							var tech = player.tech && player.tech(true);
-							var playlist = tech && tech.vhs && tech.vhs.playlists && tech.vhs.playlists.media();
-							if (playlist && setClockFromSegments(playlist.segments, range)) {
-								renderDVRClock();
-								return;
-							}
-							fetchPlaylistClock(publicSourceURL.toString(), 0).then(function (found) {
-								if (found) renderDVRClock();
-							});
-						};
-						var refreshDVRClock = function () {
-							if (Date.now() - lastClockRefresh < 15000) return;
-							lastClockRefresh = Date.now();
-							updateDVRClock();
-						};
-						var showClockAtPointer = function (event) {
-							var range = seekWindow();
-							if (!range || !Number.isFinite(clockAtEnd)) return;
-							var bounds = progressHolder.getBoundingClientRect();
-							if (!bounds.width) return;
-							var fraction = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
-							clockTooltip.style.left = (fraction * 100) + '%';
-							clockTooltip.textContent = formatClock(clockAtEnd - (1 - fraction) * (range.end - range.start) * 1000);
-							clockTooltip.classList.add('is-visible');
-						};
-						progressHolder.addEventListener('pointermove', showClockAtPointer);
+						// Map each contiguous recorded interval between HLS wall time and media seconds.
+// A discontinuity can advance the camera/server clock without adding playable media.
+let dvrParts=[], clockGeneration=0, clockRequest=null;
+const epochAt=(part,media)=>part.utc+(media-part.start)*1000;
+const mediaAt=(part,utc)=>part.start+(utc-part.utc)/1000;
+function buildParts(segments,first,sync,sequence) {
+    const parts=[];
+    let cursor=first, previousUTC=null, lastTimeline;
+    for(let i=0;i<segments.length;i++){
+        const s=segments[i],duration=Number(s.duration);
+        if(!Number.isFinite(duration)||duration<=0)continue;
+        const timing=sync && sync.getSyncInfoForMediaSequence(sequence+i);
+        const info=timing && timing.segmentSyncInfo;
+        const start=Number.isFinite(s.start)?s.start:info && Number.isFinite(info.start)?info.start:cursor;
+        cursor=start+duration;
+        const split=s.discontinuity || s.timeline!==lastTimeline;
+        lastTimeline=s.timeline;
+        const explicit=Date.parse(s.dateTimeString || '');
+        const utc=Number.isFinite(explicit)?explicit:s.dateTimeObject instanceof Date?s.dateTimeObject.getTime():
+            (!split && Number.isFinite(previousUTC)?previousUTC:s.programDateTime);
+        previousUTC=Number.isFinite(utc)?utc+duration*1000:null;
+        if(!Number.isFinite(utc)||s.gap)continue;
+        const prev=parts[parts.length-1];
+        if(!split && prev && Math.abs(start-prev.end)<.003 && Math.abs(epochAt(prev,start)-utc)<5)
+            prev.end=cursor;
+        else parts.push({start,end:cursor,utc});
+    }
+    return parts;
+}
+function seekWindow(){
+    const ranges=player.seekable();
+    if(!ranges || !ranges.length)return null;
+    const start=ranges.start(0),last=ranges.end(ranges.length-1);
+    const live=player.liveTracker;
+    const end=live && live.isLive()?live.liveCurrentTime():last;
+    return Number.isFinite(end)&&end>start?{start,end,last,ranges}:null;
+}
+function usableParts(range){
+    const visible=[];
+    for(const p of dvrParts)for(let i=0;i<range.ranges.length;i++){
+        const start=Math.max(p.start,range.ranges.start(i));
+        const end=Math.min(p.end,range.ranges.end(i));
+        if(end>start)visible.push({start,end,utc:epochAt(p,start)});
+    }
+    return visible;
+}
+const formatClock=milliseconds=>dvrClock.format(new Date(milliseconds));
+function renderDVRClock(){
+    const range=seekWindow(),ticks=document.createDocumentFragment();
+    if(range){
+        const span=range.end-range.start,halfHour=1800000;
+        const every=Math.max(1,Math.ceil(65*span*1000/(halfHour*Math.max(1,progressHolder.clientWidth))));
+        let lastLabel=-Infinity;
+        for(const p of usableParts(range)){
+            const endUtc=epochAt(p,p.end);
+            for(let t=Math.ceil(p.utc/halfHour)*halfHour;t<endUtc;t+=halfHour){
+                const pos=(mediaAt(p,t)-range.start)/span;
+                const tick=document.createElement('span');
+                tick.className='lc-dvr-tick';tick.style.left=(pos*100)+'%';
+                const px=pos*progressHolder.clientWidth;
+                if((t/halfHour)%every===0 && px>22 && px<progressHolder.clientWidth-22 && px-lastLabel>55){
+                    const label=document.createElement('span');label.className='lc-dvr-tick-label';
+                    label.textContent=formatClock(t);tick.appendChild(label);lastLabel=px;
+                }
+                ticks.appendChild(tick);
+            }
+            appendMotion(ticks,p,range);
+        }
+    }
+    markers.replaceChildren(ticks);
+}
+function nativeSegments(text){
+    let date, duration, discontinuity=false,gap=false;
+    const segments=[];
+    for(const raw of text.split(/\r?\n/)){
+        const line=raw.trim();
+        if(line.startsWith('#EXT-X-PROGRAM-DATE-TIME:'))date=line.slice(25);
+        else if(line.startsWith('#EXTINF:'))duration=parseFloat(line.slice(8));
+        else if(line==='#EXT-X-DISCONTINUITY')discontinuity=true;
+        else if(line==='#EXT-X-GAP')gap=true;
+        else if(line && line[0]!=='#' && Number.isFinite(duration)){
+            segments.push({duration,dateTimeString:date,discontinuity,gap});
+            date=undefined;duration=undefined;discontinuity=false;gap=false;
+        }
+    }
+    return segments;
+}
+async function nativeClock(url,signal){
+    for(let depth=0;depth<2;depth++){
+        const res=await fetch(url,{cache:'no-store',signal});
+        if(!res.ok)return [];
+        const text=await res.text();
+        const segments=nativeSegments(text);
+        if(segments.length)return segments;
+        const variant=text.match(/#EXT-X-STREAM-INF:[^\n]*\n([^#\r\n]+)/);
+        if(!variant)return [];
+        url=new URL(variant[1].trim(),res.url||url).href;
+    }
+    return [];
+}
+function updateDVRClock(){
+    const range=seekWindow();
+    if(!range)return;
+    const tech=player.tech && player.tech(true);
+    const vhs=tech && tech.vhs;
+    const playlist=vhs && vhs.playlists && vhs.playlists.media();
+    if(playlist && playlist.segments && playlist.segments.length){
+        ++clockGeneration;
+        const controller=vhs.playlistController_;
+        const sync=controller && controller.syncController_;
+        const lookup=sync && sync.getMediaSequenceSync && sync.getMediaSequenceSync('main');
+        dvrParts=buildParts(playlist.segments,range.start,lookup && lookup.isReliable?lookup:null,playlist.mediaSequence);
+        renderDVRClock();return;
+    }
+    if(clockRequest)return;
+    const id=++clockGeneration;
+    clockRequest=new AbortController();
+    nativeClock(publicSourceURL.toString(),clockRequest.signal).then(segments=>{
+        if(id!==clockGeneration || motionDisposed)return;
+        dvrParts=buildParts(segments,range.start,null,0);
+        renderDVRClock();
+    }).catch(()=>{}).finally(()=>{clockRequest=null;});
+}
+let lastClockRefresh=0, draggingDVR=false;
+function refreshDVRClock(){
+    if(Date.now()-lastClockRefresh<3000)return;
+    lastClockRefresh=Date.now();updateDVRClock();
+}
+function showClockAtPointer(event){
+    const range=seekWindow(),bounds=progressHolder.getBoundingClientRect();
+    if(!range || !bounds.width)return;
+    const fraction=Math.min(1,Math.max(0,(event.clientX-bounds.left)/bounds.width));
+    const media=range.start+fraction*(range.end-range.start);
+    const part=dvrParts.find(p=>media>=p.start && media<p.end);
+    if(!part){clockTooltip.classList.remove('is-visible');return;}
+    clockTooltip.style.left=(fraction*100)+'%';
+    clockTooltip.textContent=new Date(epochAt(part,media)).toLocaleTimeString(undefined,{hour12:false});
+    clockTooltip.classList.add('is-visible');
+}
+player.on('dispose',()=>{++clockGeneration;if(clockRequest)clockRequest.abort();});
+progressHolder.addEventListener('pointermove', showClockAtPointer);
 						progressHolder.addEventListener('pointerdown', function (event) {
 							draggingDVR = true;
 							showClockAtPointer(event);

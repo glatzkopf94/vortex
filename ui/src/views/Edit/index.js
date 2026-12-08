@@ -20,6 +20,7 @@ import * as M from '../../utils/metadata';
 import sourceThumb from '../../assets/images/livesource.png';
 import Dialog from '../../misc/modals/Dialog';
 import H from '../../utils/help';
+import MotionSettings from '../../misc/controls/Motion';
 import HLSControl from '../../misc/controls/HLS';
 import LicenseControl from '../../misc/controls/License';
 import LimitsControl from '../../misc/controls/Limits';
@@ -549,6 +550,9 @@ export default function Edit({ restreamer = null }) {
 									/>
 								</Grid>
 								<Grid item xs={12}>
+									<MotionSettings key={_channelid} api={restreamer} channel={_channelid} />
+								</Grid>
+								<Grid item xs={12}>
 									<Divider />
 								</Grid>
 								<Grid item xs={12}>
@@ -778,3 +782,4 @@ export default function Edit({ restreamer = null }) {
 Edit.propTypes = {
 	restreamer: PropTypes.object.isRequired,
 };
+

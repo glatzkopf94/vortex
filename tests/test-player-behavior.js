@@ -15,7 +15,7 @@ const broadcast = class {
 };
 function element() {
   return {
-    className: '', style: { setProperty() {} }, textContent: '', children: [], disabled: false,
+    querySelector() {return null;}, remove() {}, className: '', style: { setProperty() {} }, textContent: '', children: [], disabled: false,
     classList: { add(name) { this[name] = true; }, remove(name) { delete this[name]; }, contains(name) { return !!this[name]; } },
     appendChild(child) { this.children.push(child); },
     replaceChildren(child) { this.children = child.children; },
@@ -35,7 +35,7 @@ function makePlayer(dvr = false, legacyPage = false) {
   progress.querySelector = () => holder;
   const nodes = { 'lc-player-shell': element(), 'lc-playback-gate': gate, 'lc-playback-gate-message': message, 'lc-playback-gate-button': button };
   if (!legacyPage) nodes['lc-activation-hint'] = hint;
-  const document = {
+  const document = { head: element(),
     getElementById: id => nodes[id],
     createElement: () => {
       if (!nodes['lc-activation-hint']) {
@@ -53,7 +53,7 @@ function makePlayer(dvr = false, legacyPage = false) {
   const timers = new Map();
   let timerId = 0;
   const player = {
-    el: () => element(), bigPlayButton, controlBar: { progressControl: { el: () => progress } },
+    el: () => element(), bigPlayButton, controlBar: { el: element, progressControl: { el: () => progress } },
     on(name, fn) { (callbacks[name] ||= []).push(fn); },
     one(name, fn) { const once = () => {callbacks[name] = callbacks[name].filter(f => f !== once); fn();}; this.on(name, once); },
     autoplay() {}, preload() {}, hasStarted(value) {this.started = value;},
@@ -62,17 +62,17 @@ function makePlayer(dvr = false, legacyPage = false) {
     pause() {}, reset() { resets++; sources = null; this.emit('playerreset'); }, poster(value) { poster = value; }, error() {}, src(value) { sources = value; },
     play() { assert.ok(sources, 'native Play requires an attached source'); this.started = true; this.emit('playing'); return Promise.resolve(); },
     seekable: () => ({ length: 1, start: () => 0, end: () => 7200 }),
-    tech: () => ({ vhs: { playlists: { media: () => ({ segments: [{dateTimeString: '2026-09-25T14:59:58Z', duration: 2}] }) } } }),
+    tech: () => ({ vhs: { playlists: { media: () => ({ segments: [{dateTimeString: '2026-09-25T13:00:00Z', start:0, duration:7200}] }) } } }),
   };
   const localStorage = { getItem: () => 'abcdefghijklmnop', setItem() {} };
   const window = {
-    location: { search: '', origin: 'https://example.org' },
+    setInterval() {return 1;}, clearInterval() {}, location: { search: '', origin: 'https://example.org' },
     navigator: { language: 'de' }, localStorage, BroadcastChannel: broadcast,
     crypto: { randomUUID: () => `token-${++nextClaim}` },
     addEventListener() {}, removeEventListener() {}, setTimeout: fn => { timers.set(++timerId, fn); return timerId; }, clearTimeout: id => timers.delete(id),
   };
   const config = { channelid: `channel-${nextClaim}`, autoplay: false, mute: false, statistics: false, color: {buttons:'#ffffff'}, source:'test.m3u8', poster:'poster.jpg', overlay: {enabled:false}, dvr: {enabled:dvr, segmentDuration: 2}, playback: {singleActiveStream:true, sessionLimitEnabled:true} };
-  const context = {window, document, playerConfig: config, videojs: () => player, URL, Date, Math, Number, String, RegExp, Intl, BroadcastChannel: broadcast, fetch: () => { throw Error('VHS dateTime should be used'); }};
+  const context = {window, document, AbortController, setTimeout:window.setTimeout, clearTimeout:window.clearTimeout, playerConfig: config, videojs: () => player, URL, Date, Math, Number, String, RegExp, Intl, BroadcastChannel: broadcast, fetch: () => { throw Error('VHS dateTime should be used'); }};
   vm.runInNewContext(script, context);
   return {player, gate, hint, message, holder, button, timers, get poster() {return poster;}, get sources() {return sources;}, get resets() {return resets;}};
 }
@@ -108,5 +108,5 @@ assert.ok(labels.includes('14:30'), `missing 30-minute wall-clock tick: ${labels
 assert.ok(labels.includes('14:00'));
 const tooltip = dvr.holder.children.find(child => child.className === 'lc-dvr-clock-tooltip');
 dvr.holder.events.pointermove({clientX: 410});
-assert.equal(tooltip.textContent, '14:00', 'drag/hover must display clock time rather than -1:00');
+assert.equal(tooltip.textContent, '14:00:00', 'drag/hover must display clock time rather than -1:00');
 console.log('Player behavior: normal poster reset, native Play, session gate, DVR ticks and clock tooltip OK');

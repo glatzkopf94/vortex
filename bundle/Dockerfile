@@ -1,7 +1,14 @@
-ARG RESTREAMER_UI_IMAGE=nkl/restreamer-ui:0.3.0-dev41
-ARG CORE_IMAGE=nkl/restreamer-core:0.3.0-dev41
+ARG RESTREAMER_UI_IMAGE=nkl/restreamer-ui:0.3.0-dev42
+ARG CORE_IMAGE=nkl/restreamer-core:0.3.0-dev42
 ARG FFMPEG_IMAGE=nkl/ffmpeg:9.0.1
 
+FROM rust:1.88-alpine AS motion-build
+RUN apk add --no-cache build-base patch curl
+WORKDIR /src
+RUN curl -fsSL --retry 3 https://codeload.github.com/QuantumEntangledAndy/neolink/tar.gz/6e05e7844b5b50f89787d30bffcbbd3471bfcfde | tar xz --strip-components=1
+COPY receiver/vortex.patch /tmp/vortex.patch
+COPY receiver/uid_motion.rs crates/core/src/bin/uid_motion.rs
+RUN patch -p1 < /tmp/vortex.patch && cargo build --locked --release -j 2 -p neolink_core --bin uid_motion
 FROM ${RESTREAMER_UI_IMAGE} AS restreamer-ui
 FROM ${CORE_IMAGE} AS core
 FROM ${FFMPEG_IMAGE}
@@ -14,6 +21,8 @@ RUN mv /usr/bin/ffmpeg /usr/bin/ffmpeg-vortex-real && \
     cp /core/bin/ffmpeg-preview.sh /usr/bin/ffmpeg && chmod 0755 /usr/bin/ffmpeg
 COPY bundle/overlay-updater.sh /core/bin/overlay-updater.sh
 COPY bundle/timelapse /core/bin/timelapse
+COPY --from=motion-build /src/target/release/uid_motion /core/bin/timelapse/uid_motion
+RUN /core/bin/timelapse/uid_motion --version
 COPY bundle/vortex-manager.py /core/bin/vortex-manager.py
 COPY scripts/migrate-timestamp-repair.py /core/bin/migrate-timestamp-repair.py
 COPY scripts/migrate-dvr-retention.py /core/bin/migrate-dvr-retention.py
@@ -35,7 +44,7 @@ ENV CORE_CONFIGFILE=/core/config/config.json \
     OVERLAY_TEMPERATURE_DECIMALS=1 \
     OVERLAY_HUMIDITY_DECIMALS=0 \
     NKL_TIMELAPSE_ENABLE=true \
-    NKL_RELEASE_VERSION=0.3.0-dev41 \
+    NKL_RELEASE_VERSION=0.3.0-dev42 \
     NKL_RELEASE_REPOSITORY=https://github.com/glatzkopf94/vortex
 
 EXPOSE 8080/tcp 8181/tcp 1935/tcp 1936/tcp 6000/udp
@@ -45,3 +54,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
 
 ENTRYPOINT ["/core/bin/run.sh"]
 WORKDIR /core
+

@@ -1,5 +1,6 @@
-# Vortex 1.8 Beta / 0.3.0-dev41
+# Vortex 1.9 Beta / 0.3.0-dev42
 
-- Die DVR-Bereinigung erkennt absolute Segmentpfade unter dem Datenverzeichnis. Damit können abgelaufene TS- und MP4-Segmente wieder entfernt werden. Aktuelle Playlist-Verweise einschließlich MP4-Initialisierungssegmenten bleiben geschützt. Die Aufbewahrungsdauer richtet sich nach der eingestellten DVR-Zeitspanne.
-- Der Dienst heißt jetzt Vortex Manager. Startskript, Image und Protokollausgabe verwenden den neuen Namen.
-- Im Praxistest mit Test61 wurden alte Segmente bereinigt. Auf beiden geprüften Kanälen waren weiterhin die gesamten vier Stunden DVR abspielbar.
+- Unter „Verarbeitung und Steuerung“ lassen sich Kameraereignisse über ONVIF oder Reolink UID aktivieren. Bei bestehenden UID-Kanälen werden die gespeicherten Zugangsdaten verwendet. Die Anmeldung lässt sich im Kanal prüfen.
+- Blaue Bewegungsbalken im DVR führen per Klick zur Aufnahme. Zuschauer schalten sie über das Personensymbol ein und aus. Die Zuordnung berücksichtigt HLS-Segmentzeiten und Unterbrechungen.
+- Der UID-Empfänger nutzt die Kamerazeit für Videoframes und korrigiert anhaltenden Rückstand der Tonspur nach Empfangslücken. Die Korrektur wirkt auf neue Aufnahmen.
+- Bei stabilen kurzen Segmenten kann der UID-Player näher am Livebild starten, auch wenn ein langes Segment im DVR-Fenster liegt.

@@ -2646,9 +2646,13 @@ class Restreamer {
 			};
 		};
 
+		const videoProfile = metadata.profiles?.[0]?.video;
+		const videoSource = metadata.sources?.[videoProfile?.source];
+		const inputIndex = videoSource?.streams?.[videoProfile?.stream]?.index;
 		const playerConfig = {
 			...metadata.player,
 			channelid,
+			uidDvr: dvrEnabled && /^rtsp:\/\/reolink:\d+\//.test(videoSource?.inputs?.[inputIndex]?.address || ''),
 			source: this.GetChannelManifestPath(channel_id_h264, channel_id_h264 === channelid ? metadata.control.hls.storage : previewStorage),
 			videoCodec: metadata.streams?.find((s) => s.type === 'video')?.codec || '',
 			fallbackSource: metadata.control.preview?.enable && fallbackOnly ? this.GetChannelManifestPath(`${channelid}_h264`, previewStorage) : '',

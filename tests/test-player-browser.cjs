@@ -21,6 +21,10 @@ const server = http.createServer((req, res) => {
   const p = new URL(req.url, 'http://localhost').pathname;
   res.setHeader('Cache-Control', 'no-store');
   if(p.startsWith('/timelapse/')) {
+    if (/^\/timelapse\/channel\/[abc]\/motion$/.test(p)) {
+      res.setHeader('Content-Type','application/json');
+      return res.end(JSON.stringify({enabled:false, intervals:[]}));
+    }
     timelapseRequests.push(p);
     const match=p.match(/^\/timelapse\/channel\/([abc])\/availability$/);
     if(match){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({active:activeTimelapse.has(match[1])}));}

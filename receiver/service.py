@@ -107,7 +107,7 @@ def start(cam):
     text = 'bind = "0.0.0.0"\nbind_port = %d\n[[cameras]]\n' % cam['port']
     text += 'discovery = "relay"\nstream = "both"\npush_notifications = false\nuse_splash = false\n'
     atomic(config, text + ''.join(k + ' = ' + json.dumps(v, ensure_ascii=False) + '\n' for k, v in values.items()))
-    env = {**os.environ, 'VORTEX_ACK_PROFILE': 'dynamic', 'RUST_LOG': 'info', 'NO_COLOR': '1'}
+    env = {**os.environ, 'VORTEX_CAMERA_ID': cid, 'VORTEX_ACK_PROFILE': 'dynamic', 'RUST_LOG': 'info', 'NO_COLOR': '1'}
     p = subprocess.Popen(['neolink', 'rtsp', '--config', str(config)], env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     workers[cid] = p

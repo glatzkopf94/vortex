@@ -1,0 +1,19 @@
+--- a/src/rtsp/factory.rs
++++ b/src/rtsp/factory.rs
+@@ -1,3 +1,4 @@
++mod frame_anchor { include!("frame_anchor.rs"); }
+ use gstreamer::ClockTime;
+ use std::time::{Duration, Instant};
+ #[path = "video_clock.rs"]
+@@ -326,6 +327,11 @@
+     audio_clock: &mut AudioClock,
+     stream_config: &StreamConfig,
+ ) -> AnyResult<()> {
++    if let BcMedia::Iframe(frame) = &data {
++        if matches!(frame.video_type, VideoType::H264) {
++            frame_anchor::observe(&frame.data, frame.time);
++        }
++    }
+     // Update TS
+     match data {
+         BcMedia::Aac(aac) => {

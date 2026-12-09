@@ -195,5 +195,44 @@ class DVRRetentionTests(unittest.TestCase):
                 MANAGER.DATA_DIR = previous
 
 
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bundle/timelapse'))
+import frame_clock
+import hls_segments
+import json
+
+class CameraClockTests(unittest.TestCase):
+    def test_uid_detection_is_per_channel(self):
+        channels = ['01234567-1234-1234-1234-00000000000'+str(i) for i in range(3)]
+        cams = ['ab'*16, 'cd'*16]
+        sources = ['rtsp://reolink:18554/'+cam+'/main' for cam in cams] + ['http://camera/live']
+        processes = [{'id':'restreamer-ui:ingest:'+key,'config':{'input':[{'address':url}]}}
+                     for key,url in zip(channels,sources)]
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, CORE_DB_DIR=d):
+            for value in (processes, {p['id']:p for p in processes}):
+                (Path(d)/'db.json').write_text(json.dumps({'process':value}))
+                self.assertEqual(dict(frame_clock.sources()),dict(zip(channels,cams)))
+
+    def test_run_names_direct_and_tee(self):
+        cid='01234567-1234-1234-1234-0123456789ab'
+        path=f'/data/{cid}/output_0/%Y%m%d/%s.ts'
+        args=['-strftime','1','-hls_flags','append_list','-hls_segment_filename',path]
+        direct=hls_segments.transform(args,'abc')
+        self.assertIn('append_list+second_level_segment_index',direct)
+        self.assertTrue(direct[-1].endswith('/%s-abc-%%d.ts'))
+        tee=f'[f=hls:strftime=1:hls_flags=append_list:hls_segment_filename={path}]test.m3u8|[f=null]-'
+        self.assertIn(direct[-1]+']test.m3u8|[f=null]-',hls_segments.transform([tee],'abc')[0])
+
+    def test_calibration_rejects_insufficient_or_inconsistent_evidence(self):
+        self.assertIsNone(frame_clock.calibrate([2.0,2.1]))
+        self.assertIsNone(frame_clock.calibrate([2.0,2.1,10.0]))
+        self.assertEqual(frame_clock.calibrate([-4.4,-4.5,-4.3]),-4.4)
+
 if __name__ == "__main__":
     unittest.main()

@@ -57,12 +57,12 @@ def repair_dvr(args, root, now):
     for i, line in enumerate(lines):
         if line and not line.startswith('#'):
             segment = path.parent / line
-            if not segment.stem.isdecimal() or root not in segment.parents:
+            if not re.fullmatch(r"[0-9]+(?:-[0-9a-f]{12}-[0-9]+)?", segment.stem) or root not in segment.parents:
                 return
             entries.append((i, segment))
     cut = 0
     for count, (_, segment) in enumerate(entries, 1):
-        if int(segment.stem) < now - window or not segment.is_file():
+        if int(segment.stem.split("-", 1)[0]) < now - window or not segment.is_file():
             cut = count
     if not cut:
         return
@@ -100,7 +100,9 @@ def repair_dvr(args, root, now):
 
 def main():
     if sys.argv[1:2] == ['--dvr-start']:
-        args = sys.argv[2:]
+        from hls_segments import transform
+        from uuid import uuid4
+        args = transform(sys.argv[2:], uuid4().hex[:12])
         repair_dvr(args, Path(os.environ.get('CORE_STORAGE_DISK_DIR', '/core/data')), time.time())
         os.execv(REAL, [REAL, *args])
     args=sys.argv[1:];channel=snapshot_channel(args)

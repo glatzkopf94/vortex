@@ -48,6 +48,7 @@ PYLANDING
 
 /core/bin/overlay-updater.sh &
 /core/bin/vortex-manager.py &
+python3 /core/bin/timelapse/frame_clock.py &
 
 if [ "${NKL_TIMELAPSE_ENABLE:-false}" = "true" ]; then
     nice -n 10 python3 /core/bin/timelapse/httpd.py &

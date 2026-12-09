@@ -154,7 +154,7 @@ def migrate(data, ui):
             continue
         updated = page[:script.start()] + template_script.group() + page[script.end():]
         updated = re.sub(r'player/videojs/dist/video\.uid(?:68|69)-[a-f0-9]+\.min\.js', 'player/videojs/dist/video.min.js', updated)
-        updated = ASSET_LINK.sub(lambda match: match.group(0).split("=", 1)[0] + '="' + match.group(1) + '?nkl=1.9-beta-dev42"', updated)
+        updated = ASSET_LINK.sub(lambda match: match.group(0).split("=", 1)[0] + '="' + match.group(1) + '?nkl=1.9-beta-dev43"', updated)
         if 'http-equiv="Cache-Control"' not in updated:
             updated = updated.replace("<head>", '<head>\n<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />', 1)
         if updated != page:

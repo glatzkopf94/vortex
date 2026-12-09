@@ -205,7 +205,7 @@
 				</div>
 			</div>
 		</div>
-		<script src="player/videojs/dist/video.min.js?nkl=1.9-beta-dev42"></script>
+		<script src="player/videojs/dist/video.min.js?nkl=1.9-beta-dev43"></script>
 		<script src="player/videojs/dist/videojs-overlay.min.js?nkl=1.4-beta-dev21"></script>
 		{{#if airplay}}
 		<script src="player/videojs/dist/videojs-airplay.min.js?nkl=1.4-beta-dev21"></script>
@@ -1147,6 +1147,24 @@ var markers = document.createElement('div');
 let dvrParts=[], clockGeneration=0, clockRequest=null;
 const epochAt=(part,media)=>part.utc+(media-part.start)*1000;
 const mediaAt=(part,utc)=>part.start+(utc-part.utc)/1000;
+// DVR: use the frame-matched camera epoch only for its own recording run.
+let cameraOffsets = {};
+function readCameraOffsets() {
+    const url = new URL('./'+playerConfig.channelid+'-clock.json',publicSourceURL);
+    url.searchParams.set('v',String(Math.floor(Date.now()/15000)));
+    fetch(url,{cache:'no-store',signal:motionAbort.signal}).then(response=>{
+        if(!response.ok)throw Error();
+        return response.json();
+    }).then(data=>{
+        cameraOffsets=data;
+        if(!motionDisposed)updateDVRClock();
+    }).catch(()=>{});
+}
+if(playerConfig.uidDvr){
+    const cameraTimer=setInterval(readCameraOffsets,15000);
+    setTimeout(readCameraOffsets,0);
+    player.on('dispose',()=>clearInterval(cameraTimer));
+}
 function buildParts(segments,first,sync,sequence) {
     const parts=[];
     let cursor=first, previousUTC=null, lastTimeline;
@@ -1160,9 +1178,13 @@ function buildParts(segments,first,sync,sequence) {
         const split=s.discontinuity || s.timeline!==lastTimeline;
         lastTimeline=s.timeline;
         const explicit=Date.parse(s.dateTimeString || '');
-        const utc=Number.isFinite(explicit)?explicit:s.dateTimeObject instanceof Date?s.dateTimeObject.getTime():
+        let utc=Number.isFinite(explicit)?explicit:s.dateTimeObject instanceof Date?s.dateTimeObject.getTime():
             (!split && Number.isFinite(previousUTC)?previousUTC:s.programDateTime);
         previousUTC=Number.isFinite(utc)?utc+duration*1000:null;
+        if(playerConfig.uidDvr && Number.isFinite(utc)){
+            const run=/-([0-9a-f]{12})-\d+\.ts(?:[?#]|$)/.exec(s.uri || s.resolvedUri || '');
+            if(run && Number.isFinite(cameraOffsets[run[1]]))utc+=cameraOffsets[run[1]]*1000;
+        }
         if(!Number.isFinite(utc)||s.gap)continue;
         const prev=parts[parts.length-1];
         if(!split && prev && Math.abs(start-prev.end)<.003 && Math.abs(epochAt(prev,start)-utc)<5)
@@ -1223,7 +1245,7 @@ function nativeSegments(text){
         else if(line==='#EXT-X-DISCONTINUITY')discontinuity=true;
         else if(line==='#EXT-X-GAP')gap=true;
         else if(line && line[0]!=='#' && Number.isFinite(duration)){
-            segments.push({duration,dateTimeString:date,discontinuity,gap});
+            segments.push({uri:line,duration,dateTimeString:date,discontinuity,gap});
             date=undefined;duration=undefined;discontinuity=false;gap=false;
         }
     }

@@ -208,6 +208,24 @@ import hls_segments
 import json
 
 class CameraClockTests(unittest.TestCase):
+    def test_global_window_on_writer_restarts(self):
+        cid = '01234567-1234-1234-1234-0123456789ab'
+        for hours in (3, 24, 168):
+            with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {'CORE_DB_DIR': root}):
+                system = {'restreamer-ui': {'livechasing': {'dvr': {'maxHours': hours}}}}
+                Path(root, 'db.json').write_text(json.dumps({'metadata': {'system': system}}))
+                for suffix in ('fallback/%Y%m%d/%s.ts', 'output_0_hevc_123/%Y%m%d/%s.mp4'):
+                    path = f'/data/{cid}/{suffix}'
+                    args = ['-strftime','1','-hls_flags','append_list','-hls_segment_filename',path,
+                            '-hls_time','2','-hls_list_size','7200','-hls_max_window_duration','14400']
+                    direct = hls_segments.transform(args, 'abc')
+                    self.assertEqual(direct[-3::2], [str(hours*1800), str(hours*3600)])
+                    tee = '[f=hls:' + ':'.join(k[1:]+'='+v for k,v in zip(args[::2],args[1::2])) + ']a.m3u8|[f=null]-'
+                    result = hls_segments.transform([tee], 'abc')[0]
+                    self.assertIn(f'hls_list_size={hours*1800}:hls_max_window_duration={hours*3600}]a.m3u8|[f=null]-', result)
+                    self.assertIn('%s-abc-%%d', result)
+                self.assertEqual(hls_segments.transform(['-i','input'], 'abc'), ['-i','input'])
+
     def test_uid_detection_is_per_channel(self):
         channels = ['01234567-1234-1234-1234-00000000000'+str(i) for i in range(3)]
         cams = ['ab'*16, 'cd'*16]

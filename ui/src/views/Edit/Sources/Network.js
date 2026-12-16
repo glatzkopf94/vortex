@@ -79,7 +79,7 @@ const initSettings = (initialSettings, config) => {
 	};
 
 	settings.http = {
-		readNative: true,
+		readNative: false,
 		forceFramerate: false,
 		framerate: 25,
 		userAgent: '',

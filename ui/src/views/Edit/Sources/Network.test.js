@@ -627,3 +627,8 @@ test.each(pushmatrix.tests)('source:network push $name input with ffmpeg $skills
 	expect($inputs.length).toBe(1);
 	expect($inputs[0]).toStrictEqual(data.input);
 });
+
+test('HTTP live inputs default to unthrottled reading and preserve explicit pacing', () => {
+	expect(Network.func.initSettings({}, {}).http.readNative).toBe(false);
+	expect(Network.func.initSettings({ http: { readNative: true } }, {}).http.readNative).toBe(true);
+});

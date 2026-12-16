@@ -204,8 +204,8 @@ msgid "Allow only one active stream per viewer"
 msgstr "Allow only one active stream per viewer"
 
 #: src/views/Settings.js:1769
-msgid "Allowed range: 1 to 168 hours. New values apply to all DVR channels after restarting the application."
-msgstr "Allowed range: 1 to 168 hours. New values apply to all DVR channels after restarting the application."
+msgid "1 to 168 hours. Changing the duration briefly restarts active DVR streams when saving. Shortening it can delete older recordings."
+msgstr "1 to 168 hours. Changing the duration briefly restarts active DVR streams when saving. Shortening it can delete older recordings."
 
 #: src/views/Edit/Sources/ALSA.js:157
 msgid "ALSA"
@@ -4167,3 +4167,9 @@ msgstr "Install {0}"
 #: src/views/Settings.js
 msgid "The current configuration and DVR data are retained. A configuration backup is created before the NKL container is replaced. Active streams are interrupted briefly."
 msgstr "The current configuration and DVR data are retained. A configuration backup is created before the NKL container is replaced. Active streams are interrupted briefly."
+
+msgid "DVR duration saved. Some DVR streams could not be restarted. Restart the affected channels manually."
+msgstr "DVR duration saved. Some DVR streams could not be restarted. Restart the affected channels manually."
+
+msgid "DVR settings saved."
+msgstr "DVR settings saved."

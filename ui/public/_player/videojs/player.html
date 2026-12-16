@@ -205,7 +205,7 @@
 				</div>
 			</div>
 		</div>
-		<script src="player/videojs/dist/video.min.js?nkl=1.9-beta-dev43"></script>
+		<script src="player/videojs/dist/video.min.js?nkl=1.9-beta-dev44"></script>
 		<script src="player/videojs/dist/videojs-overlay.min.js?nkl=1.4-beta-dev21"></script>
 		{{#if airplay}}
 		<script src="player/videojs/dist/videojs-airplay.min.js?nkl=1.4-beta-dev21"></script>
@@ -1292,10 +1292,35 @@ function refreshDVRClock(){
     if(Date.now()-lastClockRefresh<3000)return;
     lastClockRefresh=Date.now();updateDVRClock();
 }
+function dvrFraction(event) {
+    const rect = progressHolder.getBoundingClientRect();
+    const point = event.changedTouches?.[0] || event;
+    if (!rect.width || !Number.isFinite(point.clientX)) return NaN;
+    return Math.max(0, Math.min(1, (point.clientX - rect.left) / rect.width));
+}
+const dvrSeekBar = player.controlBar?.progressControl?.getChild?.('seekBar');
+if (dvrSeekBar && typeof dvrSeekBar.userSeek_ === 'function') {
+    const originalMove = dvrSeekBar.handleMouseMove;
+    dvrSeekBar.handleMouseMove = function(event, mouseDown) {
+        const fraction = dvrFraction(event);
+        const range = seekWindow();
+        if (!range || !Number.isFinite(fraction) || !player.liveTracker?.isLive() ||
+            (!event.changedTouches && event.button > 0) || isNaN(player.duration())) {
+            return originalMove.call(this, event, mouseDown);
+        }
+        if (!mouseDown && !player.scrubbing()) player.scrubbing(true);
+        const target = range.start + fraction * (range.end - range.start);
+        if (target >= range.last) return player.liveTracker.seekToLiveEdge();
+        this.userSeek_(Math.max(range.start + 0.1, target));
+        if (player.options_?.enableSmoothSeeking) this.update();
+    };
+    player.on('dispose', () => { dvrSeekBar.handleMouseMove = originalMove; });
+}
 function showClockAtPointer(event){
     const range=seekWindow(),bounds=progressHolder.getBoundingClientRect();
     if(!range || !bounds.width)return;
-    const fraction=Math.min(1,Math.max(0,(event.clientX-bounds.left)/bounds.width));
+    const fraction=dvrFraction(event);
+    if(!Number.isFinite(fraction))return;
     const media=range.start+fraction*(range.end-range.start);
     const part=dvrParts.find(p=>media>=p.start && media<p.end);
     if(!part){clockTooltip.classList.remove('is-visible');return;}

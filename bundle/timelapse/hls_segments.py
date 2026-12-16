@@ -8,6 +8,62 @@ TEE_NAME = re.compile(r"(?<=hls_segment_filename=)(.*?)(?=:[a-z_][a-z_0-9]*=|$)"
 TEE_FLAGS = re.compile(r"(?<=hls_flags=)([a-zA-Z0-9_+]+)")
 
 
+def global_seconds():
+    import json
+    import os
+    from pathlib import Path
+
+    path = Path(os.environ.get("CORE_DB_DIR", "/core/config"))
+    try:
+        if path.is_dir():
+            path /= "db.json"
+        system = json.loads(path.read_text())["metadata"]["system"]["restreamer-ui"]
+        hours = int(system["livechasing"]["dvr"]["maxHours"])
+        if 1 <= hours <= 168:
+            return hours * 3600
+    except (OSError, KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
+def apply_window(args):
+    """Use the current system limit even when Core reloads a stale process config."""
+    import math
+
+    if not any("hls_max_window_duration" in value for value in args):
+        return
+    seconds = global_seconds()
+    if not seconds:
+        return
+    if "-hls_segment_filename" in args:
+        options = dict(zip(args, args[1:]))
+        if not DISK.search(options.get("-hls_segment_filename", "")):
+            return
+        if not all(options.get(key, "").isdigit() for key in
+                   ("-hls_time", "-hls_list_size", "-hls_max_window_duration")):
+            return
+        duration = int(options["-hls_time"])
+        if 1 <= duration <= 30:
+            args[args.index("-hls_max_window_duration") + 1] = str(seconds)
+            args[args.index("-hls_list_size") + 1] = str(math.ceil(seconds / duration))
+        return
+
+    head, sep, tail = args[-1].partition("]")
+    name = TEE_NAME.search(head)
+    if not sep or not head.startswith("[") or not name or not DISK.search(name[0]):
+        return
+    if not re.search(r"[:\[]f=hls:", head):
+        return
+    duration = re.search(r":hls_time=(\d+)(?=:|$)", head)
+    if not duration or not 1 <= int(duration[1]) <= 30:
+        return
+    count = math.ceil(seconds / int(duration[1]))
+    for key, value in (("hls_list_size", count), ("hls_max_window_duration", seconds)):
+        head, changed = re.subn(":" + key + r"=\d+(?=:|$)", f":{key}={value}", head)
+        if changed != 1:
+            return
+    args[-1] = head + sep + tail
+
+
 def filename(name, token):
     if DISK.search(name):
         return name.replace("/%s.", f"/%s-{token}-%%d."), True
@@ -40,6 +96,8 @@ def tee(match, token):
 
 
 def transform(args, token):
+    args = list(args)
+    apply_window(args)
     result = list(args)
     # Vortex creates one FFmpeg output per process, with multiple destinations
     # inside a tee URL when RTMP/SRT publication is enabled.

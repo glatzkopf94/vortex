@@ -1085,6 +1085,42 @@ class Restreamer {
 		return await this._setMetadata(metadata);
 	}
 
+	async SaveDVRSettings(dvr) {
+		const previous = await this._getMetadata();
+		if (!previous) return { saved: false };
+		const hours = Number(dvr.maxHours);
+		if (!Number.isInteger(hours) || hours < 1 || hours > 168) return { saved: false };
+		const metadata = {
+			...previous,
+			livechasing: { ...previous.livechasing, dvr: { ...previous.livechasing?.dvr, ...dvr, maxHours: hours } },
+		};
+		const changed = Number(previous.livechasing?.dvr?.maxHours ?? 4) !== hours;
+		const restart = [];
+		if (changed) {
+			const [list, error] = await this._call(this.api.Processes, '', [], ['metadata', 'state']);
+			if (error || !Array.isArray(list)) return { saved: false };
+			const writers = new Map(list.map((p) => [p.id, p]));
+			const prefix = 'restreamer-ui:ingest:';
+			for (const p of list) {
+				if (!p.id?.startsWith(prefix) || !isDVRChannelId(p.id.slice(prefix.length))) continue;
+				if (p.metadata?.['restreamer-ui']?.control?.hls?.dvr?.enabled !== true) continue;
+				for (const writer of [p, writers.get(p.id + '_h264')]) {
+					if (!writer) continue;
+					if (!writer.state?.order) return { saved: false };
+					if (writer.state.order === 'start') restart.push(writer.id);
+				}
+			}
+		}
+
+		if (!(await this._setMetadata(metadata))) return { saved: false };
+		const failed = [];
+		for (const id of restart) {
+			const [, error] = await this._call(this.api.ProcessCommand, id, 'restart');
+			if (error) failed.push(id);
+		}
+		return { saved: true, failed };
+	}
+
 	// Get the system log
 	async Log() {
 		const [val, err] = await this._call(this.api.Log);

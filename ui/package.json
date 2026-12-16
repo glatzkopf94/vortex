@@ -1,7 +1,7 @@
 {
 	"name": "restreamer-ui",
-	"version": "0.3.0-dev43",
-	"bundle": "nkl-restreamer-0.3.0-dev43",
+	"version": "0.3.0-dev44",
+	"bundle": "nkl-restreamer-0.3.0-dev44",
 	"nklVersion": "1.9 Beta",
 	"packageManager": "yarn@1.22.22",
 	"private": false,

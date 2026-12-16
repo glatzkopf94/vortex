@@ -243,3 +243,30 @@ test('DVR overlay window defaults safely and stays bound to each channel configu
  }
  expect(settingsA.overlay.template).toBe('A');expect(settingsB.overlay.template).toBe('B');
 });
+
+test('global DVR change restarts active DVR writers only after saving', async () => {
+	const id = 'restreamer-ui:ingest:01234567-1234-1234-1234-0123456789ab';
+	const writer = (id, order, enabled) => ({
+		id, state: { order }, metadata: { 'restreamer-ui': { control: { hls: { dvr: { enabled } } } } },
+	});
+	const list = [writer(id, 'start', true), writer(id + '_h264', 'start', false),
+		writer(id.slice(0, -1) + 'c', 'stop', true), writer(id.slice(0, -1) + 'd', 'start', false)];
+	const calls = [];
+	const client = Object.create(Restreamer.prototype);
+	client.api = { Processes: 'list', ProcessCommand: 'command' };
+	client._getMetadata = async () => ({ livechasing: { dvr: { maxHours: 4 } } });
+	client._setMetadata = async (data) => { calls.push(data.livechasing.dvr.maxHours); return true; };
+	client._call = async (fn, ...args) => {
+		if (fn === 'list') return [list, null];
+		calls.push(args);
+		return [null, null];
+	};
+	expect(await client.SaveDVRSettings({ maxHours: 3 })).toEqual({ saved: true, failed: [] });
+	expect(calls).toEqual([3, [id, 'restart'], [id + '_h264', 'restart']]);
+	calls.length = 0;
+	await client.SaveDVRSettings({ maxHours: 4, minFreeGB: 15 });
+	expect(calls).toEqual([4]);
+	client._setMetadata = async () => false;
+	expect(await client.SaveDVRSettings({ maxHours: 5 })).toEqual({ saved: false });
+	expect(calls).toEqual([4]);
+});

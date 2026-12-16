@@ -204,8 +204,8 @@ msgid "Allow only one active stream per viewer"
 msgstr "Nur einen aktiven Stream pro Zuschauer erlauben"
 
 #: src/views/Settings.js:1769
-msgid "Allowed range: 1 to 168 hours. New values apply to all DVR channels after restarting the application."
-msgstr "Zulässiger Bereich: 1 bis 168 Stunden. Neue Werte gelten nach dem Neustart für alle DVR-Kanäle."
+msgid "1 to 168 hours. Changing the duration briefly restarts active DVR streams when saving. Shortening it can delete older recordings."
+msgstr "1 bis 168 Stunden. Beim Ändern der Dauer starten aktive DVR-Streams beim Speichern kurz neu. Beim Verkürzen können ältere Aufnahmen gelöscht werden."
 
 #: src/misc/filters/video/TextOverlay.js:
 #~ msgid "Allowed: /core/data/overlays/*.txt"
@@ -4182,3 +4182,9 @@ msgstr "Die aktuelle Konfiguration und DVR-Daten bleiben erhalten. Vor dem Austa
 
 msgid "Select the video source for this channel."
 msgstr "Wählen Sie die Videoquelle für diesen Kanal."
+
+msgid "DVR duration saved. Some DVR streams could not be restarted. Restart the affected channels manually."
+msgstr "DVR-Dauer gespeichert. Einige DVR-Streams konnten nicht neu gestartet werden. Bitte die betroffenen Kanäle manuell neu starten."
+
+msgid "DVR settings saved."
+msgstr "DVR-Einstellungen gespeichert."

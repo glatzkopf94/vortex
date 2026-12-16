@@ -737,7 +737,7 @@ export default function Settings({ restreamer = null }) {
 		update: false,
 	});
 	const [$saving, setSaving] = React.useState(false);
-	const [$metadata, setMetadata] = React.useState(null);
+	const [dvrModified, setDVRModified] = React.useState(false);
 	const [$dvr, setDVR] = React.useState({ maxHours: 4, minFreeGB: 20 });
 	const [$restart, setRestart] = React.useState({
 		restarting: false,
@@ -770,7 +770,7 @@ export default function Settings({ restreamer = null }) {
 		const data = await restreamer.Config();
 		const metadata = await restreamer.GetMetadata();
 		if (metadata !== null) {
-			setMetadata(metadata);
+			setDVRModified(false);
 			setDVR({
 				maxHours: metadata.livechasing?.dvr?.maxHours || 4,
 				minFreeGB: metadata.livechasing?.dvr?.minFreeGB || 20,
@@ -948,7 +948,7 @@ export default function Settings({ restreamer = null }) {
 		if (what === 'maxHours') value = Math.min(168, Math.max(1, value));
 		if (what === 'minFreeGB') value = Math.min(500, Math.max(1, value));
 		setDVR({ ...$dvr, [what]: value });
-		setConfig({ ...$config, modified: true });
+		setDVRModified(true);
 	};
 
 	const handleChangeTab = async (event, value) => {
@@ -971,8 +971,30 @@ export default function Settings({ restreamer = null }) {
 		setLogdata(logdata.join('\n'));
 	};
 
+	const saveDVR = async () => {
+		const { saved, failed } = await restreamer.SaveDVRSettings($dvr);
+		if (!saved) {
+			notify.Dispatch('error', 'save:dvr-settings', i18n._(t`DVR settings could not be saved.`));
+			return false;
+		}
+		setDVRModified(false);
+		if (failed.length) {
+			notify.Dispatch('error', 'save:dvr-restart', i18n._(t`DVR duration saved. Some DVR streams could not be restarted. Restart the affected channels manually.`));
+			return false;
+		}
+		return true;
+	};
+
 	const handleSave = async () => {
 		setSaving(true);
+		if (!$config.modified && dvrModified) {
+			try {
+				if (await saveDVR()) notify.Dispatch('success', 'save:dvr-settings', i18n._(t`DVR settings saved.`));
+			} finally {
+				setSaving(false);
+			}
+			return;
+		}
 
 		let config = null;
 
@@ -1108,19 +1130,9 @@ export default function Settings({ restreamer = null }) {
 				...tabs,
 			});
 		} else {
-			const metadata = $metadata || (await restreamer.GetMetadata());
-			if (metadata !== null) {
-				metadata.livechasing = {
-					...(metadata.livechasing || {}),
-					dvr: { maxHours: $dvr.maxHours, minFreeGB: $dvr.minFreeGB },
-				};
-				const metadataSaved = await restreamer.SetMetadata(metadata);
-				if (metadataSaved === false) {
-					notify.Dispatch('error', 'save:dvr-settings', i18n._(t`DVR settings could not be saved.`));
-					setSaving(false);
-					return;
-				}
-				setMetadata(metadata);
+			if (dvrModified && !(await saveDVR())) {
+				setSaving(false);
+				return;
 			}
 			notify.Dispatch('success', 'save:settings', i18n._(t`Settings saved. All changes will be applied after restarting the application.`));
 
@@ -1844,7 +1856,7 @@ export default function Settings({ restreamer = null }) {
 										onChange={handleDVRChange('maxHours')}
 									/>
 									<Typography variant="caption">
-										<Trans>Allowed range: 1 to 168 hours. New values apply to all DVR channels after restarting the application.</Trans>
+										<Trans>1 to 168 hours. Changing the duration briefly restarts active DVR streams when saving. Shortening it can delete older recordings.</Trans>
 									</Typography>
 								</Grid>
 								<Grid item xs={12} md={6}>
@@ -2420,7 +2432,7 @@ export default function Settings({ restreamer = null }) {
 						</Button>
 					}
 					buttonsRight={
-						<Button variant="outlined" color="primary" disabled={!$config.modified} onClick={handleSave}>
+						<Button variant="outlined" color="primary" disabled={!$config.modified && !dvrModified} onClick={handleSave}>
 							<Trans>Save</Trans>
 						</Button>
 					}
